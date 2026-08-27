@@ -1,0 +1,1095 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shadow Sweep</title>
+<style>
+/* ============================================================
+   AGPS 3093 · Structural Shadow Sweep
+   Single-theme (light) classroom instrument. ATU palette.
+   ============================================================ */
+:root{
+  --green:#00533E;
+  --green-deep:#003A2C;
+  --gold:#FFCE00;
+  --gold-deep:#D9A800;
+  --paper:#F6F4EC;
+  --card:#FFFFFF;
+  --ink:#1E2B26;
+  --muted:#5C6B63;
+  --line:#D9DCD0;
+  --shade-note:#7A5B00;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{
+  font-family:"Gill Sans MT","Gill Sans","Gill Sans Nova","Trebuchet MS","Segoe UI","Helvetica Neue",Arial,sans-serif;
+  background:var(--paper);
+  color:var(--ink);
+  line-height:1.45;
+}
+header{
+  background:var(--green);
+  color:#F4F1E4;
+  padding:14px 20px 12px;
+  border-bottom:4px solid var(--gold);
+}
+header h1{font-size:clamp(1.15rem,2.6vw,1.6rem);font-weight:600;letter-spacing:.01em}
+header .sub{font-size:.85rem;opacity:.85;letter-spacing:.06em;text-transform:uppercase;margin-top:2px}
+main{max-width:1180px;margin:0 auto;padding:14px clamp(8px,2vw,20px) 40px}
+
+/* readout strip */
+.readouts{
+  display:flex;flex-wrap:wrap;gap:8px 22px;align-items:baseline;
+  background:var(--card);border:1px solid var(--line);border-radius:10px;
+  padding:10px 16px;margin:12px 0;
+}
+.readouts .r{display:flex;gap:7px;align-items:baseline}
+.readouts .lab{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.readouts .val{font-size:1.15rem;font-weight:600;color:var(--green);font-variant-numeric:tabular-nums;min-width:3.2em}
+.readouts .val.small{font-size:1rem;min-width:0}
+
+/* canvas */
+.stage{
+  position:relative;background:var(--card);
+  border:1px solid var(--line);border-radius:10px;overflow:hidden;
+}
+canvas{display:block;width:100%;height:auto;touch-action:pan-y}
+#tip{
+  position:absolute;pointer-events:none;display:none;z-index:5;
+  background:var(--green-deep);color:#F4F1E4;font-size:.78rem;line-height:1.35;
+  padding:6px 9px;border-radius:6px;max-width:230px;
+  font-variant-numeric:tabular-nums;
+}
+#nightBanner{
+  position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:4;display:none;
+  background:rgba(30,43,38,.85);color:#F4F1E4;font-size:.8rem;padding:4px 12px;border-radius:99px;
+}
+
+/* legends */
+.legend{display:none;align-items:center;gap:10px;margin:8px 2px 0;font-size:.78rem;color:var(--muted);flex-wrap:wrap}
+.legend.show{display:flex}
+.legend .bar{
+  flex:0 0 190px;height:14px;border-radius:4px;border:1px solid var(--line);
+  background:linear-gradient(90deg,#14352B,#00533E,#3E8A5C,#93BE6E,#E4D46B,#FFE68A);
+}
+.legend .bar.shadowbar{background:linear-gradient(90deg,#767E70,#FBF2CC)}
+.legend b{color:var(--ink);font-variant-numeric:tabular-nums}
+
+/* view toggle + transport */
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0;align-items:center}
+.seg{display:flex;border:1.5px solid var(--green);border-radius:9px;overflow:hidden}
+.seg button{
+  appearance:none;border:0;background:var(--card);color:var(--green);
+  font:inherit;font-size:.86rem;font-weight:600;padding:10px 14px;cursor:pointer;min-height:44px;
+}
+.seg button+button{border-left:1.5px solid var(--green)}
+.seg button[aria-pressed="true"]{background:var(--green);color:var(--gold)}
+.btn{
+  appearance:none;border:1.5px solid var(--green);border-radius:9px;background:var(--card);
+  color:var(--green);font:inherit;font-size:.86rem;font-weight:600;padding:10px 14px;cursor:pointer;min-height:44px;
+}
+.btn.primary{background:var(--green);color:var(--gold)}
+.btn:focus-visible,.seg button:focus-visible,input:focus-visible,select:focus-visible{
+  outline:3px solid var(--gold);outline-offset:1px;
+}
+#stepHint{font-size:.78rem;color:var(--muted);display:none}
+
+/* controls */
+.controls{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(255px,1fr));
+  gap:12px;margin:6px 0 16px;
+}
+fieldset{
+  border:1px solid var(--line);border-radius:10px;background:var(--card);
+  padding:12px 14px 14px;min-width:0;
+}
+legend{font-size:.74rem;text-transform:uppercase;letter-spacing:.09em;color:var(--green);font-weight:600;padding:0 6px}
+.ctl{margin-top:8px}
+.ctl label{display:flex;justify-content:space-between;font-size:.84rem;color:var(--ink);gap:8px}
+.ctl label output{font-weight:600;color:var(--green);font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=range]{
+  width:100%;height:34px;margin-top:2px;accent-color:var(--green);cursor:pointer;
+}
+select{
+  font:inherit;font-size:.88rem;padding:8px;border:1px solid var(--line);border-radius:8px;
+  background:var(--card);color:var(--ink);min-height:40px;width:100%;
+}
+.snaps{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.snaps .btn{padding:7px 10px;font-size:.78rem;min-height:38px}
+.hintline{font-size:.76rem;color:var(--muted);margin-top:8px}
+.hintline.warn{color:var(--shade-note)}
+
+/* results */
+h2{font-size:1.05rem;color:var(--green);margin:22px 0 8px;letter-spacing:.01em}
+.headline{
+  background:var(--green);color:#F4F1E4;border-radius:10px;padding:14px 18px;margin-bottom:12px;
+  font-size:clamp(.95rem,1.9vw,1.1rem);line-height:1.55;border-left:6px solid var(--gold);
+}
+.headline b{color:var(--gold);font-variant-numeric:tabular-nums}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.card h3{font-size:.95rem;color:var(--green);margin-bottom:8px}
+.card table{width:100%;border-collapse:collapse;font-size:.86rem}
+.card td{padding:4px 0;border-bottom:1px dashed var(--line)}
+.card td:last-child{text-align:right;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink)}
+.card tr:last-child td{border-bottom:0}
+.card .late{color:var(--shade-note)}
+.note{
+  background:#FFF6D6;border:1px solid #E8D48A;border-radius:10px;padding:12px 16px;
+  font-size:.87rem;margin-top:12px;color:#4A3F13;
+}
+/* audit / model notes */
+details{
+  background:var(--card);border:1px solid var(--line);border-radius:10px;
+  margin-top:16px;padding:0 16px;
+}
+details summary{
+  cursor:pointer;padding:12px 0;font-weight:600;color:var(--green);font-size:.92rem;list-style-position:inside;
+}
+details .body{padding:0 0 14px;font-size:.85rem;color:var(--ink)}
+details table{border-collapse:collapse;margin:8px 0;font-size:.84rem}
+details th,details td{border:1px solid var(--line);padding:5px 9px;text-align:left;font-variant-numeric:tabular-nums}
+details th{background:var(--paper);color:var(--green)}
+.pass{color:#1E6B33;font-weight:700}
+.fail{color:#A32C00;font-weight:700}
+details ul{margin:6px 0 6px 20px}
+details li{margin:4px 0}
+footer{margin-top:26px;font-size:.76rem;color:var(--muted);text-align:center}
+@media (max-width:640px){
+  .readouts .val{font-size:1rem}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Structural Shadow Sweep &mdash; Greenhouse Orientation</h1>
+  <div class="sub">AGPS 3093 &middot; Greenhouse Management Lab &middot; plan view, north up</div>
+</header>
+<main>
+
+  <div class="readouts" aria-live="off">
+    <div class="r"><span class="lab">Solar time</span><span class="val" id="roTime">12:00</span></div>
+    <div class="r"><span class="lab">Altitude</span><span class="val" id="roAlt">–</span></div>
+    <div class="r"><span class="lab">Azimuth</span><span class="val small" id="roAz">–</span></div>
+    <div class="r"><span class="lab">Date</span><span class="val small" id="roDate">–</span></div>
+    <div class="r"><span class="lab">Outdoor clear-day DLI</span><span class="val small" id="roDLI">–</span></div>
+  </div>
+
+  <div class="toolbar">
+    <button class="btn primary" id="playBtn" aria-pressed="false">&#9654; Play</button>
+    <button class="btn" id="backHr" title="Step back one hour">&minus;1 h</button>
+    <button class="btn" id="fwdHr" title="Step forward one hour">+1 h</button>
+    <div class="seg" role="group" aria-label="Bench view">
+      <button id="vShadow" aria-pressed="true">Shadows now</button>
+      <button id="vHeat" aria-pressed="false">Season light map</button>
+      <button id="vPlant" aria-pressed="false">Plants</button>
+    </div>
+    <span id="stepHint">Reduced-motion is on &mdash; use the &plusmn;1&nbsp;h buttons to step through the day.</span>
+  </div>
+
+  <div class="stage">
+    <canvas id="cv"></canvas>
+    <div id="tip"></div>
+    <div id="nightBanner">Sun below the horizon</div>
+  </div>
+
+  <div class="legend" id="legShadow">
+    <span>Bench light, relative to open bench:</span>
+    <span>shadow (skylight only)</span><span class="bar shadowbar" aria-hidden="true"></span><span>full sun + skylight</span>
+  </div>
+  <div class="legend" id="legHeat">
+    <span>Season-average daily light integral:</span>
+    <b id="legLo">–</b><span class="bar" aria-hidden="true"></span><b id="legHi">–</b><span>mol&middot;m&supmin;&sup2;&middot;d&supmin;&sup1;</span>
+  </div>
+  <div class="legend" id="legPlant">
+    <span id="legPlantTxt">Plant size shows relative crop progress: pale, small plants are behind schedule.</span>
+  </div>
+
+  <div class="controls">
+    <fieldset>
+      <legend>Site &amp; day</legend>
+      <div class="ctl">
+        <label for="lat">Latitude <output id="latOut">35.3&deg;N</output></label>
+        <input type="range" id="lat" min="20" max="65" step="0.1" value="35.3">
+      </div>
+      <div class="ctl">
+        <label for="doy">Date <output id="doyOut">Dec 21</output></label>
+        <input type="range" id="doy" min="1" max="365" step="1" value="355">
+        <div class="snaps">
+          <button class="btn" data-doy="355">Dec 21</button>
+          <button class="btn" data-doy="80">Mar 21</button>
+          <button class="btn" data-doy="172">Jun 21</button>
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Time of day</legend>
+      <div class="ctl">
+        <label for="tod">Solar time <output id="todOut">10:00</output></label>
+        <input type="range" id="tod" min="0" max="24" step="0.05" value="10">
+      </div>
+      <div class="ctl">
+        <label for="spd">Animation speed</label>
+        <select id="spd">
+          <option value="0.25">&frac14; solar hour / s</option>
+          <option value="0.5">&frac12; solar hour / s</option>
+          <option value="1" selected>1 solar hour / s</option>
+          <option value="2">2 solar hours / s</option>
+          <option value="4">4 solar hours / s</option>
+        </select>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Sky &amp; season</legend>
+      <div class="ctl">
+        <label for="dif">Diffuse fraction <output id="difOut">0.40</output></label>
+        <input type="range" id="dif" min="0.2" max="0.7" step="0.01" value="0.40">
+      </div>
+      <div class="ctl">
+        <label for="wks">Season length <output id="wksOut">8 weeks</output></label>
+        <input type="range" id="wks" min="4" max="12" step="1" value="8">
+      </div>
+      <div class="hintline" id="difHint"></div>
+    </fieldset>
+  </div>
+
+  <h2>What the season does to the crop</h2>
+  <div class="headline" id="headline">Computing season&hellip;</div>
+  <div class="cards">
+    <div class="card" id="cardEW"><h3>East&ndash;west house</h3><table></table></div>
+    <div class="card" id="cardNS"><h3>North&ndash;south house</h3><table></table></div>
+  </div>
+  <div class="note" id="cloudNote">
+    <b>The cloudy-climate caveat:</b> everything above concerns the <i>beam</i> (direct-sun) component only.
+    Slide the diffuse fraction toward 0.7 &mdash; a genuinely overcast climate &mdash; and watch both houses
+    converge. Where skylight dominates, there is barely any beam left to shadow, and the orientation
+    argument largely evaporates. It is strongest exactly where winters are clear.
+  </div>
+
+  <details>
+    <summary>Geometry self-test &amp; solar readout (audit)</summary>
+    <div class="body" id="auditBody"></div>
+  </details>
+
+  <details>
+    <summary>Model notes &mdash; what is computed, what is approximated</summary>
+    <div class="body">
+      <p><b>Physically computed</b> (audit the <code>SOLAR GEOMETRY</code> block in the source):</p>
+      <ul>
+        <li>Solar declination (Cooper), hour angle, altitude and azimuth from the standard spherical formulas. Azimuth is measured from due south, positive toward west, and takes the sign of the hour angle.</li>
+        <li>Shadow projection: every structural member is a 3-D line segment; both endpoints are displaced by <code>(z&middot;cot&alpha;&middot;sin&gamma;, z&middot;cot&alpha;&middot;cos&gamma;)</code> onto the bench plane. Nothing about orientation is hard-coded &mdash; the E&ndash;W / N&ndash;S asymmetry falls out of the projection.</li>
+        <li>Shadow band width: member cross-section plus the <code>depth&middot;cot&alpha;</code> term from member depth, resolved perpendicular to the projected axis; softened by the sun&rsquo;s 0.53&deg; angular diameter (penumbra), so thin members high in the roof cast genuinely washed-out shadows.</li>
+        <li>Per-cell light: <code>received = diffuse + (1&minus;diffuse)&middot;beam_visible</code>; beam is cut off below 5&deg; altitude; daily light integrals from 20-minute quadrature of a clear-sky irradiance curve; season totals from weekly re-computation of the full geometry as the declination drifts.</li>
+      </ul>
+      <p><b>Approximations &mdash; stated, not hidden:</b></p>
+      <ul>
+        <li>Clear-sky irradiance uses <code>G &asymp; 950&middot;sin<sup>1.15</sup>&alpha;</code> W&middot;m&supmin;&sup2; with PAR = 0.45&middot;G; real atmospheres vary &plusmn;15%. Glazing + minor-member transmission is a flat 0.78 &mdash; angle-of-incidence effects on the glazing are ignored (they would slightly favor whichever roof faces the sun).</li>
+        <li>Diffuse skylight is treated as perfectly uniform: structure blocks the beam but not the sky. In reality members intercept a few percent of diffuse too, roughly evenly.</li>
+        <li>Structure is idealized: ridge, gutters, purlins at 8 ft slope spacing, trusses at 12 ft (top chords + bottom chord). No sidewall columns, gable-end framing, glazing bars, or equipment &mdash; so absolute transmission is optimistic, though the <i>pattern</i> is right.</li>
+        <li>Crop response is a saturating curve <code>growth &prop; DLI/(DLI+6)</code> calibrated so a bench at 11 mol&middot;m&supmin;&sup2;&middot;d&supmin;&sup1; finishes exactly on schedule; below ~5 quality suffers. It ignores temperature, photoperiod and spacing.</li>
+        <li>Solar time throughout: no equation of time, no longitude correction, no leap year.</li>
+        <li>The &ldquo;Shadows now&rdquo; view is normalized to open-bench light so bands stay readable all day; absolute brightness varies with sun height and enters only the DLI arithmetic.</li>
+        <li>The light map&rsquo;s color ramp and the plant view&rsquo;s size range are both stretched between the bench minimum and maximum, so patterns stay legible when the true spread is small &mdash; the legends and the tables carry the absolute numbers. A 1&ndash;2 day delay <i>looks</i> dramatic on screen; read the number.</li>
+      </ul>
+    </div>
+  </details>
+
+  <footer>Arkansas Tech University &middot; AGPS 3093 &middot; runs fully offline &mdash; no network, no storage.</footer>
+</main>
+
+<script>
+'use strict';
+/* ================================================================
+   SECTION 1 · SOLAR GEOMETRY  — the auditable core.
+   Conventions used everywhere in this file:
+     · east = +x, north = +y, up = +z (feet)
+     · latitude phi in degrees north
+     · N = day of year (1..365), t = solar time in hours (12 = solar noon)
+     · altitude alpha: angle of sun above horizon
+     · azimuth gamma: measured FROM DUE SOUTH, positive toward WEST,
+       taking the sign of the hour angle (morning => negative => east).
+   ================================================================ */
+const D2R = Math.PI/180, R2D = 180/Math.PI;
+
+/* Cooper's declination formula, degrees. */
+function declinationDeg(N){
+  return 23.45 * Math.sin(D2R * 360 * (284 + N) / 365);
+}
+
+/* Sun position. Returns altitude & azimuth in RADIANS. */
+function solarPosition(phiDeg, N, t){
+  const phi   = phiDeg * D2R;
+  const delta = declinationDeg(N) * D2R;
+  const h     = 15 * (t - 12) * D2R;              // hour angle
+  const sinA  = Math.sin(phi)*Math.sin(delta)
+              + Math.cos(phi)*Math.cos(delta)*Math.cos(h);
+  const alpha = Math.asin(Math.max(-1, Math.min(1, sinA)));
+  let cosG = (sinA*Math.sin(phi) - Math.sin(delta))
+           / (Math.cos(alpha)*Math.cos(phi));
+  cosG = Math.max(-1, Math.min(1, cosG));          // numerical clamp
+  let gamma = Math.acos(cosG);                     // 0..pi, from south
+  if (h < 0) gamma = -gamma;                       // morning => east => negative
+  return { alpha, gamma };
+}
+
+/* Shadow displacement of a point at height z (ft) onto the bench plane.
+   L = z/tan(alpha); dx = L*sin(gamma) (east), dy = L*cos(gamma) (north).
+   A shadow falls AWAY from the sun: morning sun in the SE => shadow to NW,
+   i.e. dx negative, dy positive. This is the whole phenomenon:
+     · an E-W member only shows its dy displacement (dx slides it along itself)
+     · a N-S member only shows its dx displacement (dy slides it along itself)
+   Nothing below re-encodes that: it emerges from projecting segments. */
+function shadowShift(alpha, gamma){
+  const cot = 1 / Math.tan(alpha);
+  return { ex: cot * Math.sin(gamma), ny: cot * Math.cos(gamma) };
+}
+
+const BEAM_MIN_ALT = 5 * D2R;   // below this, beam irradiance is negligible
+const SUN_ANG_DIAM = 0.00925;   // sun's angular diameter, radians (0.53°)
+
+/* Clear-sky global horizontal irradiance, W/m^2 (approximation; see notes). */
+function clearSkyGlobal(alpha){
+  if (alpha <= 0) return 0;
+  return 950 * Math.pow(Math.sin(alpha), 1.15);
+}
+const PAR_FRACTION = 0.45;      // PAR share of global shortwave
+const UMOL_PER_J   = 4.57;      // photons per joule of PAR
+const TAU_HOUSE    = 0.78;      // glazing + minor members, flat transmission
+
+/* ================================================================
+   SECTION 2 · STRUCTURE — both houses share one member list, built in
+   LOCAL coordinates (u along the ridge 0..96, v across the span -15..15,
+   z height), then rotated by orientation. Only the rotation differs.
+   ================================================================ */
+const SPAN = 30, LEN = 96, RIDGE_H = 16, ROOF = 26 * D2R;
+const HALF = SPAN/2;
+const EAVE_H = RIDGE_H - HALF * Math.tan(ROOF);       // ≈ 8.68 ft
+const SLOPE_LEN = HALF / Math.cos(ROOF);              // ≈ 16.69 ft
+
+function buildLocalMembers(){
+  const m = [];
+  const add = (u1,v1,z1,u2,v2,z2,w,d,name)=> m.push({p1:[u1,v1,z1], p2:[u2,v2,z2], w, d, name});
+  add(0,0,RIDGE_H, LEN,0,RIDGE_H, 0.33,0.67,'ridge');                     // ridge beam
+  add(0,-HALF,EAVE_H, LEN,-HALF,EAVE_H, 0.42,0.50,'gutter');              // eave gutters
+  add(0, HALF,EAVE_H, LEN, HALF,EAVE_H, 0.42,0.50,'gutter');
+  for (let s = 8; s < SLOPE_LEN; s += 8){                                 // purlins each slope
+    const v = HALF - s*Math.cos(ROOF), z = EAVE_H + s*Math.sin(ROOF);
+    add(0,-v,z, LEN,-v,z, 0.25,0.25,'purlin');
+    add(0, v,z, LEN, v,z, 0.25,0.25,'purlin');
+  }
+  for (let u = 0; u <= LEN; u += 12){    // open-web trusses every 12 ft: 3" top chords, 2" bottom chord
+    add(u,-HALF,EAVE_H, u,0,RIDGE_H, 0.25,0.25,'truss chord');
+    add(u,0,RIDGE_H, u,HALF,EAVE_H, 0.25,0.25,'truss chord');
+    add(u,-HALF,EAVE_H, u,HALF,EAVE_H, 0.17,0.17,'truss chord');
+  }
+  return m;
+}
+const LOCAL_MEMBERS = buildLocalMembers();
+
+/* A house instance: orientation 'EW' (ridge along east-west) or 'NS'.
+   local (u,v) -> world (x,y):  EW: x=u, y=v+HALF   NS: x=v+HALF, y=u  */
+function makeHouse(orient){
+  const ew = orient === 'EW';
+  const W  = ew ? LEN : SPAN, Hgt = ew ? SPAN : LEN;   // footprint, ft
+  const members = LOCAL_MEMBERS.map(mm=>{
+    const tf = p => ew ? [p[0], p[1]+HALF, p[2]] : [p[1]+HALF, p[0], p[2]];
+    return { p1: tf(mm.p1), p2: tf(mm.p2), w: mm.w, d: mm.d, name: mm.name };
+  });
+  const CELL = 1;                                      // bench cell size, ft
+  const nx = Math.round(W/CELL), ny = Math.round(Hgt/CELL);
+  return { orient, W, H: Hgt, members, CELL, nx, ny, n: nx*ny,
+           vis: new Float32Array(nx*ny) };             // scratch beam-visibility
+}
+
+/* ================================================================
+   SECTION 3 · SHADOWS ON THE BENCH
+   For each member: project both endpoints (each with its own height —
+   exact for straight segments), stroke a band of physical width around
+   the projected segment, soften by penumbra, multiply into per-cell
+   beam visibility. Cells sampled at their centers with sub-cell
+   smoothing so 3-inch bands don't alias on a 2-ft grid.
+   ================================================================ */
+function computeBeamVis(house, alpha, gamma, out){
+  out.fill(1);
+  if (alpha < BEAM_MIN_ALT) { out.fill(0); return; }   // no beam anywhere
+  const sh = shadowShift(alpha, gamma);
+  const cot = 1/Math.tan(alpha), sinA = Math.sin(alpha);
+  const sx = Math.sin(gamma), sy = Math.cos(gamma);    // shadow direction (unit)
+  const CELL = house.CELL, nx = house.nx, ny = house.ny;
+
+  for (const m of house.members){
+    const x1 = m.p1[0] + m.p1[2]*sh.ex, y1 = m.p1[1] + m.p1[2]*sh.ny;
+    const x2 = m.p2[0] + m.p2[2]*sh.ex, y2 = m.p2[1] + m.p2[2]*sh.ny;
+    let ex = x2-x1, ey = y2-y1;
+    const segLen = Math.hypot(ex,ey);
+    if (segLen > 1e-9){ ex/=segLen; ey/=segLen; } else { ex=1; ey=0; }
+    // band width perpendicular to the projected axis:
+    const nDotS = Math.abs((-ey)*sx + ex*sy);          // normal · shadow dir
+    const coreW = m.w + m.d * cot * nDotS;             // geometric band width
+    const zm = 0.5*(m.p1[2]+m.p2[2]);
+    const penW = SUN_ANG_DIAM * zm / sinA;             // penumbra width at bench
+    const pw  = penW + CELL*0.6;                       // + sub-cell smoothing
+    const peak = Math.min(1, coreW/pw);                // washed-out if thin & high
+    const a = Math.max(0,(coreW-pw)/2), b = a + pw;    // trapezoid profile
+    // iterate only cells near the band
+    const ix0 = Math.max(0, Math.floor((Math.min(x1,x2)-b)/CELL));
+    const ix1 = Math.min(nx-1, Math.floor((Math.max(x1,x2)+b)/CELL));
+    const iy0 = Math.max(0, Math.floor((Math.min(y1,y2)-b)/CELL));
+    const iy1 = Math.min(ny-1, Math.floor((Math.max(y1,y2)+b)/CELL));
+    for (let iy = iy0; iy <= iy1; iy++){
+      const cy = (iy+0.5)*CELL;
+      for (let ix = ix0; ix <= ix1; ix++){
+        const cx = (ix+0.5)*CELL;
+        // distance from cell center to projected segment
+        let t = ((cx-x1)*ex + (cy-y1)*ey);
+        t = Math.max(0, Math.min(segLen, t));
+        const dxp = cx - (x1 + t*ex), dyp = cy - (y1 + t*ey);
+        const dist = Math.hypot(dxp, dyp);
+        if (dist >= b) continue;
+        const cov = peak * Math.min(1, (b - dist)/(b - a || 1e-9));
+        out[iy*nx+ix] *= (1 - cov);
+      }
+    }
+  }
+}
+
+/* ================================================================
+   SECTION 4 · DAILY LIGHT INTEGRAL & SEASON
+   DLI per cell in mol·m⁻²·d⁻¹, 20-minute quadrature. The season is
+   re-computed weekly (declination drifts), then trapezoid-integrated.
+   ================================================================ */
+const DT_H = 1/3;  // integration step, hours
+
+function dayDLI(house, phi, N, df, out){
+  out.fill(0);
+  const tmp = house.vis;
+  for (let t = 0; t < 24; t += DT_H){
+    const s = solarPosition(phi, N, t + DT_H/2);
+    if (s.alpha <= 0) continue;
+    const ppfd = clearSkyGlobal(s.alpha) * PAR_FRACTION * UMOL_PER_J * TAU_HOUSE;
+    const molStep = ppfd * DT_H*3600 / 1e6;
+    if (s.alpha < BEAM_MIN_ALT){
+      const add = molStep * df;                        // diffuse only
+      for (let i = 0; i < out.length; i++) out[i] += add;
+    } else {
+      computeBeamVis(house, s.alpha, s.gamma, tmp);
+      for (let i = 0; i < out.length; i++)
+        out[i] += molStep * (df + (1-df)*tmp[i]);
+    }
+  }
+}
+
+/* Outdoor open-field DLI for the readout (no house, no shadows). */
+function outdoorDLI(phi, N){
+  let mol = 0;
+  for (let t = 0; t < 24; t += DT_H){
+    const s = solarPosition(phi, N, t + DT_H/2);
+    if (s.alpha <= 0) continue;
+    mol += clearSkyGlobal(s.alpha) * PAR_FRACTION * UMOL_PER_J * DT_H*3600/1e6;
+  }
+  return mol;
+}
+
+/* Crop response: saturating growth, calibrated so DLI=11 finishes on time.
+   Below ~5 mol·m⁻²·d⁻¹ quality suffers; 10–12 is the bedding/pot target. */
+const K_HALF = 6, DLI_TARGET = 11;
+const gRate = dli => dli / (dli + K_HALF);
+
+function runSeason(house, phi, N0, df, seasonDays){
+  const n = house.n, STEP = 7;
+  const meanDLI = new Float64Array(n);        // season-mean DLI per cell
+  const finish  = new Float64Array(n);        // days to finish per cell
+  const cum     = new Float64Array(n);        // growth units accumulated
+  const required = seasonDays * gRate(DLI_TARGET);
+  let prev = null;
+  finish.fill(-1);
+  const sampleDays = [];
+  for (let d = 0; d <= seasonDays; d += STEP) sampleDays.push(d);
+  if (sampleDays[sampleDays.length-1] !== seasonDays) sampleDays.push(seasonDays);
+
+  let cur = new Float64Array(n);
+  let lastDLI = null;
+  for (let k = 0; k < sampleDays.length; k++){
+    const d = sampleDays[k];
+    const N = ((N0 - 1 + d) % 365) + 1;
+    dayDLI(house, phi, N, df, cur);
+    if (k > 0){
+      const seg = sampleDays[k] - sampleDays[k-1];
+      for (let i = 0; i < n; i++){
+        const g0 = gRate(prev[i]), g1 = gRate(cur[i]);
+        const before = cum[i];
+        cum[i] += 0.5*(g0+g1)*seg;
+        meanDLI[i] += 0.5*(prev[i]+cur[i])*seg;
+        if (finish[i] < 0 && cum[i] >= required){
+          const rate = (cum[i]-before)/seg;
+          finish[i] = sampleDays[k-1] + (required-before)/(rate || 1e-9);
+        }
+      }
+    }
+    const t = prev; prev = cur; cur = t || new Float64Array(n);
+    lastDLI = prev;
+  }
+  for (let i = 0; i < n; i++){
+    meanDLI[i] /= seasonDays;
+    if (finish[i] < 0)                       // didn't finish: extrapolate at final rate
+      finish[i] = seasonDays + (required - cum[i]) / (gRate(lastDLI[i]) || 1e-9);
+  }
+  const progress = new Float64Array(n);
+  for (let i = 0; i < n; i++) progress[i] = Math.min(1, cum[i]/required);
+  return { meanDLI, finish, progress, required, seasonDays };
+}
+
+/* Strip statistics: persistent bands run parallel to E-W members, so we
+   profile along BOTH axes and report the axis with the larger spread. */
+function stripStats(house, res){
+  const { nx, ny } = house;
+  const prof = (along)=>{                  // along='y': strips are rows
+    const nBins = along==='y' ? ny : nx;
+    const dli = new Float64Array(nBins), fin = new Float64Array(nBins);
+    for (let iy = 0; iy < ny; iy++) for (let ix = 0; ix < nx; ix++){
+      const b = along==='y' ? iy : ix, i = iy*nx+ix;
+      dli[b] += res.meanDLI[i]; fin[b] += res.finish[i];
+    }
+    const per = along==='y' ? nx : ny;
+    for (let b = 0; b < nBins; b++){ dli[b] /= per; fin[b] /= per; }
+    return { dli, fin };
+  };
+  const pick = (p)=>{
+    let lo = 0, hi = 0;
+    for (let b = 1; b < p.dli.length; b++){
+      if (p.dli[b] < p.dli[lo]) lo = b;
+      if (p.dli[b] > p.dli[hi]) hi = b;
+    }
+    return { spread: p.dli[hi]-p.dli[lo], lo, hi, p };
+  };
+  const ay = pick(prof('y')), ax = pick(prof('x'));
+  const win = ay.spread >= ax.spread ? ay : ax;
+  const axis = win === ay ? 'y' : 'x';
+  const dliSorted = Array.from(win.p.dli).sort((a,b)=>a-b);
+  const medDLI = dliSorted[Math.floor(dliSorted.length/2)];
+  const finSorted = Array.from(win.p.fin).sort((a,b)=>a-b);
+  const medFin = finSorted[Math.floor(finSorted.length/2)];
+  let mean = 0; for (const v of res.meanDLI) mean += v; mean /= res.meanDLI.length;
+  return {
+    mean,
+    stripAxis: axis,
+    worstDLI: win.p.dli[win.lo], bestDLI: win.p.dli[win.hi], medDLI,
+    worstFin: win.p.fin[win.lo], medFin,
+    daysLater: win.p.fin[win.lo] - medFin,
+    uniformity: win.p.dli[win.lo] / (win.p.dli[win.hi] || 1e-9),
+    stripPos: win.lo * house.CELL + house.CELL/2
+  };
+}
+
+/* ================================================================
+   SECTION 5 · STATE & UI
+   ================================================================ */
+const state = {
+  lat: 35.3, doy: 355, t: 10, df: 0.40, weeks: 8,
+  playing: false, speed: 1, view: 'shadow'
+};
+const houses = { EW: makeHouse('EW'), NS: makeHouse('NS') };
+let season = null;             // { EW:{res,stats}, NS:{...}, heatLo, heatHi }
+let outDLIcache = null;
+
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const MDAYS=[31,28,31,30,31,30,31,31,30,31,30,31];
+function doyLabel(N){
+  let d = N, m = 0;
+  while (d > MDAYS[m]){ d -= MDAYS[m]; m++; }
+  return MONTHS[m]+' '+d;
+}
+function fmtTime(t){
+  let hh = Math.floor(t), mm = Math.round((t-hh)*60);
+  if (mm === 60){ hh++; mm = 0; }
+  return String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0');
+}
+function fmtAz(gDeg){
+  if (Math.abs(gDeg) < 0.5) return 'due S';
+  return Math.abs(gDeg).toFixed(0)+'° '+(gDeg<0?'E':'W')+' of S';
+}
+
+/* ---- colors ---- */
+function lerp(a,b,t){ return a+(b-a)*t; }
+function mixRGB(c1,c2,t){ return [lerp(c1[0],c2[0],t),lerp(c1[1],c2[1],t),lerp(c1[2],c2[2],t)]; }
+const RAMP = [ // dark green (dim) -> pale gold (bright): lightness-monotonic
+  [0.00,[20,53,43]],[0.22,[0,83,62]],[0.45,[62,138,92]],
+  [0.68,[147,190,110]],[0.86,[228,212,107]],[1.00,[255,230,138]]
+];
+function rampColor(t){
+  t = Math.max(0, Math.min(1, t));
+  for (let i = 1; i < RAMP.length; i++){
+    if (t <= RAMP[i][0]){
+      const f = (t-RAMP[i-1][0])/(RAMP[i][0]-RAMP[i-1][0]);
+      const c = mixRGB(RAMP[i-1][1], RAMP[i][1], f);
+      return `rgb(${c[0]|0},${c[1]|0},${c[2]|0})`;
+    }
+  }
+  return 'rgb(255,230,138)';
+}
+const BENCH_DIM=[118,126,112], BENCH_LIT=[251,242,204], BENCH_NIGHT=[86,94,92];
+function benchColor(f){ // f = received fraction of open-bench light
+  const c = mixRGB(BENCH_DIM, BENCH_LIT, Math.max(0,Math.min(1,f)));
+  return `rgb(${c[0]|0},${c[1]|0},${c[2]|0})`;
+}
+const PLANT_POOR=[201,190,120], PLANT_GOOD=[31,122,70];
+
+/* ---- layout: world (ft) -> canvas px ---- */
+let L = null; // layout
+function computeLayout(){
+  const wide = cv.clientWidth >= 620;
+  const PADT = 34, PADB = 42, PADS = 10;
+  let world;
+  if (wide){
+    world = { EW:{x:0,y:33}, NS:{x:129,y:0}, w:159, h:96, dial:{x:48,cy:15} };
+  } else {
+    world = { EW:{x:0,y:0}, NS:{x:33,y:44}, w:96, h:140, dial:{x:79.5,cy:20} };
+  }
+  const cssW = cv.clientWidth || 900;
+  const scale = (cssW - PADS*2) / world.w;
+  const cssH = world.h*scale + PADT + PADB;
+  const dpr = Math.min(2.5, window.devicePixelRatio || 1);
+  if (cv.width !== Math.round(cssW*dpr) || cv.height !== Math.round(cssH*dpr)){
+    cv.width = Math.round(cssW*dpr); cv.height = Math.round(cssH*dpr);
+    cv.style.height = cssH+'px';
+  }
+  L = { world, scale, PADT, PADS, dpr, cssW, cssH, wide };
+}
+const WX = (hx,x)=> L.PADS + (hx+x)*L.scale;
+const WY = (hy,y)=> L.PADT + (L.world.h-(hy+y))*L.scale;  // north up
+
+/* ---- drawing ---- */
+function drawHouse(house, org, sun, mode){
+  const s = L.scale, CELL = house.CELL;
+  const x0 = WX(org.x,0), y0 = WY(org.y,house.H);
+  // bench cells
+  const cw = CELL*s;
+  if (mode === 'shadow'){
+    const night = sun.alpha <= 0;
+    if (!night) computeBeamVis(house, sun.alpha, sun.gamma, house.vis);
+    for (let iy = 0; iy < house.ny; iy++){
+      for (let ix = 0; ix < house.nx; ix++){
+        let col;
+        if (night) col = `rgb(${BENCH_NIGHT[0]},${BENCH_NIGHT[1]},${BENCH_NIGHT[2]})`;
+        else {
+          const bv = sun.alpha < BEAM_MIN_ALT ? 0 : house.vis[iy*house.nx+ix];
+          col = benchColor(state.df + (1-state.df)*bv);
+        }
+        ctx.fillStyle = col;
+        ctx.fillRect(x0+ix*cw, y0+(house.ny-1-iy)*cw, cw+0.6, cw+0.6);
+      }
+    }
+  } else if (season){
+    const res = season[house.orient].res;
+    for (let iy = 0; iy < house.ny; iy++){
+      for (let ix = 0; ix < house.nx; ix++){
+        const i = iy*house.nx+ix;
+        if (mode === 'heat'){
+          const t = (res.meanDLI[i]-season.heatLo)/((season.heatHi-season.heatLo)||1e-9);
+          ctx.fillStyle = rampColor(t);
+          ctx.fillRect(x0+ix*cw, y0+(house.ny-1-iy)*cw, cw+0.6, cw+0.6);
+        }
+      }
+    }
+    if (mode === 'plant'){
+      // One plant per 3×3 ft block. Size/color encode DAYS BEHIND the fastest
+      // bench zone across both houses, min–max stretched so the pattern is
+      // legible; the legend states the actual worst-case delay (see notes).
+      ctx.fillStyle = '#EFEBDD';
+      ctx.fillRect(x0, y0, house.W*s, house.H*s);
+      const lo = season.finLo, span = Math.max(0.2, season.finHi - season.finLo);
+      const B = 3, bw = B*s;
+      for (let by = 0; by*B < house.H; by++){
+        for (let bx = 0; bx*B < house.W; bx++){
+          let f = 0, cnt = 0;
+          for (let iy = by*B; iy < Math.min((by+1)*B, house.ny); iy++)
+            for (let ix = bx*B; ix < Math.min((bx+1)*B, house.nx); ix++){ f += res.finish[iy*house.nx+ix]; cnt++; }
+          f /= cnt;
+          const t = Math.max(0, Math.min(1, (f - lo)/span));   // 0 = fastest, 1 = most delayed
+          const c = mixRGB(PLANT_GOOD, PLANT_POOR, t);
+          ctx.fillStyle = `rgb(${c[0]|0},${c[1]|0},${c[2]|0})`;
+          const r = bw*0.44*(1 - 0.62*t);
+          const pyc = y0 + house.H*s - (by+0.5)*bw;   // north up
+          ctx.beginPath();
+          ctx.arc(x0+(bx+0.5)*bw, pyc, r, 0, 6.2832);
+          ctx.fill();
+        }
+      }
+    }
+  }
+  // structure overlay
+  ctx.save();
+  ctx.strokeStyle = 'rgba(0,83,62,0.55)';
+  ctx.lineWidth = Math.max(0.6, 0.08*s);
+  for (const m of house.members){
+    if (m.name === 'ridge') { ctx.setLineDash([6,4]); ctx.lineWidth = Math.max(1,0.14*s); }
+    else { ctx.setLineDash([]); ctx.lineWidth = Math.max(0.6,0.08*s); }
+    ctx.beginPath();
+    ctx.moveTo(WX(org.x,m.p1[0]), WY(org.y,m.p1[1]));
+    ctx.lineTo(WX(org.x,m.p2[0]), WY(org.y,m.p2[1]));
+    ctx.stroke();
+  }
+  ctx.restore();
+  // outline + title
+  ctx.strokeStyle = '#00533E'; ctx.lineWidth = 2; ctx.setLineDash([]);
+  ctx.strokeRect(x0, y0, house.W*s, house.H*s);
+  ctx.fillStyle = '#00533E';
+  ctx.font = '600 13px "Gill Sans MT","Gill Sans","Trebuchet MS",sans-serif';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+  const title = house.orient === 'EW' ? 'EAST–WEST ridge' : 'NORTH–SOUTH ridge';
+  ctx.fillText(title, x0, y0 - 5);
+}
+
+function drawDial(sun){
+  const cx = WX(L.world.dial.x, 0), cy = WY(0, L.world.h - L.world.dial.cy);
+  const R = Math.min(11*L.scale, 58);
+  ctx.save();
+  ctx.strokeStyle = '#C9CEBF'; ctx.fillStyle = '#FDFCF7'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.2832); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, cy, R*0.5, 0, 6.2832); ctx.stroke();
+  ctx.fillStyle = '#5C6B63';
+  ctx.font = `600 ${Math.max(9,10)}px "Gill Sans MT","Gill Sans",sans-serif`;
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText('N', cx, cy-R-8); ctx.fillText('S', cx, cy+R+8);
+  ctx.fillText('E', cx+R+8, cy); ctx.fillText('W', cx-R-8, cy);
+  // sun path for this date (altitude -> radius: horizon = rim, zenith = center)
+  ctx.strokeStyle = '#E3B900'; ctx.lineWidth = 1.4; ctx.beginPath();
+  let started = false;
+  for (let t = 0; t <= 24; t += 0.2){
+    const s = solarPosition(state.lat, state.doy, t);
+    if (s.alpha <= 0){ started = false; continue; }
+    const r = R * (1 - s.alpha/(Math.PI/2));
+    const px = cx - r*Math.sin(s.gamma), py = cy + r*Math.cos(s.gamma);
+    if (!started){ ctx.moveTo(px,py); started = true; } else ctx.lineTo(px,py);
+  }
+  ctx.stroke();
+  if (sun.alpha > 0){
+    const r = R * (1 - sun.alpha/(Math.PI/2));
+    const px = cx - r*Math.sin(sun.gamma), py = cy + r*Math.cos(sun.gamma);
+    ctx.fillStyle = '#FFCE00'; ctx.strokeStyle = '#B58900'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(px, py, 6, 0, 6.2832); ctx.fill(); ctx.stroke();
+  }
+  ctx.fillStyle = '#5C6B63'; ctx.font = '10px "Gill Sans MT","Gill Sans",sans-serif';
+  ctx.fillText('sun position', cx, cy+R+22);
+  ctx.restore();
+}
+
+function drawScaleAndCompass(){
+  // scale bar, bottom-left
+  const y = L.cssH - 18, x = L.PADS + 4, ft = 30, w = ft*L.scale;
+  ctx.strokeStyle = '#1E2B26'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x+w, y);
+  ctx.moveTo(x, y-4); ctx.lineTo(x, y+4);
+  ctx.moveTo(x+w/2, y-3); ctx.lineTo(x+w/2, y+3);
+  ctx.moveTo(x+w, y-4); ctx.lineTo(x+w, y+4); ctx.stroke();
+  ctx.fillStyle = '#1E2B26'; ctx.font = '11px "Gill Sans MT","Gill Sans",sans-serif';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+  ctx.fillText('30 ft  (9.1 m)', x + w + 8, y + 5);
+  // compass, top-left
+  const cxp = L.PADS + 18, cyp = 52;
+  ctx.save(); ctx.translate(cxp, cyp);
+  ctx.strokeStyle = '#00533E'; ctx.fillStyle = '#00533E'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(0, 12); ctx.lineTo(0, -10); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, -16); ctx.lineTo(-4.5, -7); ctx.lineTo(4.5, -7); ctx.closePath(); ctx.fill();
+  ctx.font = '600 11px "Gill Sans MT","Gill Sans",sans-serif';
+  ctx.textAlign = 'center'; ctx.fillText('N', 0, -20);
+  ctx.restore();
+}
+
+function draw(){
+  computeLayout();
+  ctx.setTransform(L.dpr, 0, 0, L.dpr, 0, 0);
+  ctx.clearRect(0, 0, L.cssW, L.cssH);
+  const sun = solarPosition(state.lat, state.doy, state.t);
+  drawHouse(houses.EW, L.world.EW, sun, state.view === 'shadow' ? 'shadow' : (state.view === 'heat' ? 'heat' : 'plant'));
+  drawHouse(houses.NS, L.world.NS, sun, state.view === 'shadow' ? 'shadow' : (state.view === 'heat' ? 'heat' : 'plant'));
+  drawDial(sun);
+  drawScaleAndCompass();
+  // readouts
+  $('roTime').textContent = fmtTime(state.t);
+  $('roAlt').textContent = sun.alpha > 0 ? (sun.alpha*R2D).toFixed(1)+'°' : 'below horizon';
+  $('roAz').textContent  = sun.alpha > 0 ? fmtAz(sun.gamma*R2D) : '—';
+  $('roDate').textContent = doyLabel(state.doy);
+  $('nightBanner').style.display = (state.view === 'shadow' && sun.alpha <= 0) ? 'block' : 'none';
+}
+
+/* ---- season recompute (debounced) ---- */
+let seasonTimer = null;
+function scheduleSeason(){
+  clearTimeout(seasonTimer);
+  $('headline').textContent = 'Computing season…';
+  seasonTimer = setTimeout(()=>{
+    const days = state.weeks*7;
+    const resEW = runSeason(houses.EW, state.lat, state.doy, state.df, days);
+    const resNS = runSeason(houses.NS, state.lat, state.doy, state.df, days);
+    const stEW = stripStats(houses.EW, resEW), stNS = stripStats(houses.NS, resNS);
+    let lo = Infinity, hi = -Infinity, fLo = Infinity, fHi = -Infinity;
+    for (const r of [resEW, resNS]) for (let i = 0; i < r.meanDLI.length; i++){
+      const v = r.meanDLI[i], f = r.finish[i];
+      if (v < lo) lo = v; if (v > hi) hi = v;
+      if (f < fLo) fLo = f; if (f > fHi) fHi = f;
+    }
+    if (hi - lo < 0.5){ hi = lo + 0.5; }
+    season = { EW:{res:resEW, stats:stEW}, NS:{res:resNS, stats:stNS},
+               heatLo:lo, heatHi:hi, finLo:fLo, finHi:fHi };
+    outDLIcache = outdoorDLI(state.lat, state.doy);
+    renderResults();
+    draw();
+  }, 120);
+}
+
+function dayWord(x){
+  const s = x < 9.95 ? x.toFixed(1) : String(Math.round(x));
+  return s + (s === '1.0' || s === '1' ? ' day' : ' days');
+}
+function renderResults(){
+  if (!season) return;
+  $('roDLI').textContent = outDLIcache.toFixed(1)+' mol';
+  $('legLo').textContent = season.heatLo.toFixed(1);
+  $('legHi').textContent = season.heatHi.toFixed(1);
+  const fSpan = season.finHi - season.finLo;
+  $('legPlantTxt').textContent = fSpan < 0.2
+    ? 'The bench is effectively uniform at these settings — every plant finishes together.'
+    : `Largest plants = fastest zone; smallest & palest = ${dayWord(fSpan)} behind it. `+
+      `Sizes are stretched to that worst case so the pattern reads from the back row — hover a cell for exact numbers.`;
+  const e = season.EW.stats, n = season.NS.stats;
+  const days = state.weeks*7;
+  const pct = (n.mean - e.mean)/(e.mean || 1e-9)*100;
+  const totalTxt = `and the N–S house collects <b>${Math.abs(pct).toFixed(1)}% ${pct >= 0 ? 'more' : 'less'}</b> total light over this season — neither orientation simply wins`;
+  let head;
+  if (Math.max(e.daysLater, n.daysLater) < 0.5){
+    head = `At these settings the shadows barely register in the crop: the slowest strip in either house finishes within
+      <b>${dayWord(Math.max(e.daysLater, n.daysLater))}</b> of its neighbors.
+      ${state.df >= 0.55 ? 'With this much diffuse skylight there is little beam left to shadow — orientation is an argument about <i>beam</i> light.' :
+        'With the sun this high, structural shadows fall close beneath their members and stay thin.'}`;
+  } else if (e.daysLater >= n.daysLater + 0.4){
+    head = `In the <b>E–W house</b>, plants in the persistent shaded strip finish <b>${dayWord(e.daysLater)} later</b> than a typical strip.
+      In the <b>N–S house</b> the same structure costs only <b>${dayWord(n.daysLater)}</b>, because its shadows sweep across the bench and average out —
+      ${totalTxt}.`;
+  } else if (n.daysLater >= e.daysLater + 0.4){
+    head = `A surprise the textbook diagram misses: at this latitude and season the <b>N–S house</b> shows the stronger banding —
+      its slowest strip finishes <b>${dayWord(n.daysLater)} later</b>, versus <b>${dayWord(e.daysLater)}</b> in the E–W house.
+      With the sun this low, the E–W members&rsquo; shadows are thrown clear past the 30-ft span and off the bench,
+      while the N–S house&rsquo;s cross-trusses lay slow-moving bands along its 96-ft length. Check the light map.`;
+  } else {
+    head = `At these settings the two houses come out close: the shaded strip costs <b>${dayWord(e.daysLater)}</b> in the E–W house
+      and <b>${dayWord(n.daysLater)}</b> in the N–S house, ${totalTxt}.
+      Move the latitude and date sliders — the gap opens where winters are clear and the sun stays moderately low.`;
+  }
+  $('headline').innerHTML = head;
+  const fill = (card, st, res)=>{
+    const notDone = st.worstFin > days;
+    card.querySelector('table').innerHTML = `
+      <tr><td>Bench-average DLI</td><td>${st.mean.toFixed(1)} mol·m⁻²·d⁻¹</td></tr>
+      <tr><td>Brightest strip</td><td>${st.bestDLI.toFixed(1)} mol</td></tr>
+      <tr><td>Dimmest strip</td><td class="late">${st.worstDLI.toFixed(1)} mol</td></tr>
+      <tr><td>Strip uniformity (min/max)</td><td>${(st.uniformity*100).toFixed(0)}%</td></tr>
+      <tr><td>Typical strip finishes in</td><td>${dayWord(st.medFin)}</td></tr>
+      <tr><td>Shaded strip finishes in</td><td class="late">${dayWord(st.worstFin)}${notDone ? ' — past season end' : ''}</td></tr>
+      <tr><td>Delay from shading</td><td class="late">+${dayWord(st.daysLater)}</td></tr>`;
+  };
+  fill($('cardEW'), e, season.EW.res);
+  fill($('cardNS'), n, season.NS.res);
+  const dh = $('difHint');
+  if (state.df >= 0.55){
+    dh.className = 'hintline warn';
+    dh.textContent = 'Overcast regime: mostly skylight, little beam to shadow — the two houses converge.';
+  } else if (state.df <= 0.3){
+    dh.className = 'hintline';
+    dh.textContent = 'Very clear sky: beam dominates, so structural shadows bite hardest.';
+  } else {
+    dh.className = 'hintline';
+    dh.textContent = 'Clear winter day. Raise this to see an overcast climate.';
+  }
+  renderAudit();
+}
+
+/* ---- audit panel: fixed verification + live numbers ---- */
+function bandTravel(phi, N, t0, t1){
+  let dxLo = Infinity, dxHi = -Infinity, dyLo = Infinity, dyHi = -Infinity;
+  for (let t = t0; t <= t1 + 1e-9; t += 0.25){
+    const s = solarPosition(phi, N, t);
+    if (s.alpha <= 0) continue;
+    const sh = shadowShift(s.alpha, s.gamma);
+    dxLo = Math.min(dxLo, sh.ex); dxHi = Math.max(dxHi, sh.ex);
+    dyLo = Math.min(dyLo, sh.ny); dyHi = Math.max(dyHi, sh.ny);
+  }
+  return { ew: dyHi - dyLo, ns: dxHi - dxLo };  // per unit member height
+}
+function renderAudit(){
+  const v = bandTravel(45, 355, 10, 14);
+  const okEW = Math.abs(v.ew - 0.5) < 0.15, okNS = Math.abs(v.ns - 3.3) < 0.3;
+  const s12 = solarPosition(state.lat, state.doy, 12);
+  let rise = null, set = null;
+  for (let t = 0; t <= 24; t += 0.02){
+    const a = solarPosition(state.lat, state.doy, t).alpha;
+    if (a > 0 && rise === null) rise = t;
+    if (a > 0) set = t;
+  }
+  $('auditBody').innerHTML = `
+    <p>Fixed verification case &mdash; 45&deg;N, Dec&nbsp;21, member shadows between 10:00 and 14:00 solar
+    (travel in member-heights, from the same projection code the animation uses):</p>
+    <table><tr><th>Member orientation</th><th>Computed travel</th><th>Target</th><th></th></tr>
+    <tr><td>East&ndash;west member (dy only)</td><td>${v.ew.toFixed(2)} H</td><td>&asymp; 0.5 H</td>
+      <td class="${okEW ? 'pass' : 'fail'}">${okEW ? 'PASS' : 'FAIL'}</td></tr>
+    <tr><td>North&ndash;south member (dx only)</td><td>${v.ns.toFixed(2)} H</td><td>&asymp; 3.3 H</td>
+      <td class="${okNS ? 'pass' : 'fail'}">${okNS ? 'PASS' : 'FAIL'}</td></tr></table>
+    <p>Current settings &mdash; declination ${declinationDeg(state.doy).toFixed(2)}&deg;,
+    noon altitude ${(s12.alpha*R2D).toFixed(1)}&deg;,
+    daylight ${rise === null ? 'none' : fmtTime(rise)+' – '+fmtTime(set)} solar.
+    Eave height ${EAVE_H.toFixed(2)} ft, ridge ${RIDGE_H} ft, roof ${(ROOF*R2D).toFixed(0)}&deg;.</p>`;
+  console.log('[shadow-sweep self-test] E–W travel', v.ew.toFixed(2),
+              'H (target ~0.5) |  N–S travel', v.ns.toFixed(2), 'H (target ~3.3)');
+}
+
+/* ---- tooltip ---- */
+const tip = $('tip');
+function houseAt(px, py){
+  for (const key of ['EW','NS']){
+    const h = houses[key], org = L.world[key];
+    const x0 = WX(org.x,0), y0 = WY(org.y, h.H);
+    if (px >= x0 && px <= x0 + h.W*L.scale && py >= y0 && py <= y0 + h.H*L.scale){
+      const ix = Math.floor((px-x0)/(h.CELL*L.scale));
+      const iyFromTop = Math.floor((py-y0)/(h.CELL*L.scale));
+      const iy = h.ny - 1 - iyFromTop;
+      return { h, i: iy*h.nx+ix, ix, iy };
+    }
+  }
+  return null;
+}
+function showTip(ev){
+  const rect = cv.getBoundingClientRect();
+  const px = ev.clientX - rect.left, py = ev.clientY - rect.top;
+  const hit = L && houseAt(px, py);
+  if (!hit){ tip.style.display = 'none'; return; }
+  let html;
+  if (state.view === 'shadow'){
+    const sun = solarPosition(state.lat, state.doy, state.t);
+    if (sun.alpha <= 0) html = 'Night — no light being received.';
+    else {
+      const bv = sun.alpha < BEAM_MIN_ALT ? 0 : hit.h.vis[hit.i];
+      const f = state.df + (1-state.df)*bv;
+      html = `Beam visible: <b>${(bv*100).toFixed(0)}%</b><br>Receiving <b>${(f*100).toFixed(0)}%</b> of open-bench light`;
+    }
+  } else if (season){
+    const res = season[hit.h.orient].res;
+    html = `Season-avg DLI: <b>${res.meanDLI[hit.i].toFixed(1)}</b> mol·m⁻²·d⁻¹<br>` +
+           `Finishes in <b>${dayWord(res.finish[hit.i])}</b><br>` +
+           `Progress at season end: <b>${(res.progress[hit.i]*100).toFixed(0)}%</b>`;
+  } else html = '';
+  if (!html){ tip.style.display = 'none'; return; }
+  tip.innerHTML = html;
+  tip.style.display = 'block';
+  const tx = Math.min(px + 14, cv.clientWidth - 240);
+  tip.style.left = Math.max(4, tx) + 'px';
+  tip.style.top = (py + 16) + 'px';
+}
+cv.addEventListener('pointermove', showTip);
+cv.addEventListener('pointerdown', showTip);
+cv.addEventListener('pointerleave', ()=> tip.style.display = 'none');
+
+/* ---- controls wiring ---- */
+function setView(v){
+  state.view = v;
+  $('vShadow').setAttribute('aria-pressed', v === 'shadow');
+  $('vHeat').setAttribute('aria-pressed', v === 'heat');
+  $('vPlant').setAttribute('aria-pressed', v === 'plant');
+  $('legShadow').classList.toggle('show', v === 'shadow');
+  $('legHeat').classList.toggle('show', v === 'heat');
+  $('legPlant').classList.toggle('show', v === 'plant');
+  draw();
+}
+$('vShadow').onclick = ()=> setView('shadow');
+$('vHeat').onclick  = ()=> setView('heat');
+$('vPlant').onclick = ()=> setView('plant');
+
+$('lat').addEventListener('input', e=>{
+  state.lat = +e.target.value;
+  $('latOut').textContent = state.lat.toFixed(1)+'°N';
+  scheduleSeason(); draw();
+});
+$('doy').addEventListener('input', e=>{
+  state.doy = +e.target.value;
+  $('doyOut').textContent = doyLabel(state.doy);
+  scheduleSeason(); draw();
+});
+document.querySelectorAll('.snaps .btn').forEach(b=>{
+  b.onclick = ()=>{
+    state.doy = +b.dataset.doy;
+    $('doy').value = state.doy;
+    $('doyOut').textContent = doyLabel(state.doy);
+    scheduleSeason(); draw();
+  };
+});
+$('tod').addEventListener('input', e=>{
+  state.t = +e.target.value;
+  $('todOut').textContent = fmtTime(state.t);
+  if (state.view !== 'shadow') setView('shadow'); else draw();
+});
+$('spd').addEventListener('change', e=> state.speed = +e.target.value);
+$('dif').addEventListener('input', e=>{
+  state.df = +e.target.value;
+  $('difOut').textContent = state.df.toFixed(2);
+  scheduleSeason(); draw();
+});
+$('wks').addEventListener('input', e=>{
+  state.weeks = +e.target.value;
+  $('wksOut').textContent = state.weeks+' weeks';
+  scheduleSeason();
+});
+function stepHour(d){
+  state.playing = false; updatePlayBtn();
+  state.t = (state.t + d + 24) % 24;
+  $('tod').value = state.t;
+  $('todOut').textContent = fmtTime(state.t);
+  if (state.view !== 'shadow') setView('shadow'); else draw();
+}
+$('backHr').onclick = ()=> stepHour(-1);
+$('fwdHr').onclick  = ()=> stepHour(1);
+
+function updatePlayBtn(){
+  $('playBtn').innerHTML = state.playing ? '&#10073;&#10073; Pause' : '&#9654; Play';
+  $('playBtn').setAttribute('aria-pressed', state.playing);
+}
+$('playBtn').onclick = ()=>{
+  state.playing = !state.playing;
+  if (state.playing && state.view !== 'shadow') setView('shadow');
+  updatePlayBtn();
+};
+
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (reducedMotion) $('stepHint').style.display = 'inline';
+
+/* ---- main loop ---- */
+let lastTs = null;
+function frame(ts){
+  if (lastTs === null) lastTs = ts;
+  const dt = Math.min(0.1, (ts - lastTs)/1000);
+  lastTs = ts;
+  if (state.playing){
+    const sun = solarPosition(state.lat, state.doy, state.t);
+    const rate = sun.alpha <= 0 ? state.speed*6 : state.speed;  // hurry through night
+    state.t = (state.t + rate*dt) % 24;
+    $('tod').value = state.t;
+    $('todOut').textContent = fmtTime(state.t);
+    draw();
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ---- boot ---- */
+window.addEventListener('resize', draw);
+setView('shadow');
+draw();
+scheduleSeason();
+renderAudit();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
